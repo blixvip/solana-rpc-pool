@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to stop Solana RPC 429 errors (Too Many Requests) | Blix open source</title>
+<meta name="description" content="Why Solana RPC endpoints return 429, how rate limits really work, and how to spread calls across several endpoints or API keys with per-endpoint limits and automatic failover.">
+<link rel="canonical" href="https://blixvip.github.io/solana-rpc-pool/fix-solana-rpc-429-too-many-requests.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How to stop Solana RPC 429 errors (Too Many Requests) | Blix open source">
+<meta property="og:description" content="Why Solana RPC endpoints return 429, how rate limits really work, and how to spread calls across several endpoints or API keys with per-endpoint limits and automatic failover.">
+<meta property="og:url" content="https://blixvip.github.io/solana-rpc-pool/fix-solana-rpc-429-too-many-requests.html">
+<meta property="og:image" content="https://raw.githubusercontent.com/blixvip/pump-curve/main/assets/blix-hero.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://raw.githubusercontent.com/blixvip/pump-curve/main/assets/blix-icon.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to stop Solana RPC 429 errors (Too Many Requests)","description":"Why Solana RPC endpoints return 429, how rate limits really work, and how to spread calls across several endpoints or API keys with per-endpoint limits and automatic failover.","url":"https://blixvip.github.io/solana-rpc-pool/fix-solana-rpc-429-too-many-requests.html","datePublished":"2026-11-17","dateModified":"2026-11-17","author":{"@type":"Organization","name":"Blix","url":"https://blixvip.com"},"publisher":{"@type":"Organization","name":"Blix","url":"https://blixvip.com"}}</script>
+<style>:root{color-scheme:dark;--bg:#0a0a0b;--panel:#141416;--line:#26262a;--ink:#f3f3f5;--muted:#a0a0a8;--accent:#8fb4ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:780px;margin:0 auto;padding:32px 16px 64px}
+nav{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px;margin-bottom:36px}nav .brand{font-weight:700;color:var(--ink);margin-right:auto}
+h1{font-size:clamp(28px,5.5vw,40px);line-height:1.15;margin:0 0 12px;letter-spacing:-.02em}h2{font-size:22px;margin:40px 0 12px}h3{font-size:18px;margin:28px 0 8px}
+.lead{font-size:19px;color:var(--muted);margin:0 0 28px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0 0 16px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}p code,li code,td code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+.wrap{overflow-x:auto;margin:0 0 16px}table{border-collapse:collapse;width:100%;font-size:15px}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:var(--panel)}
+ul,ol{padding-left:22px}li{margin:6px 0}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:32px 0}.box h2{margin-top:0}
+.btn{display:inline-block;padding:10px 18px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-weight:600;margin:4px 8px 4px 0}.btn.main{background:var(--ink);color:#000;border-color:var(--ink)}.btn:hover{text-decoration:none;opacity:.9}
+.hero img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;color:var(--ink)}.card:hover{text-decoration:none;border-color:#3a3a40}.card b{display:block;margin-bottom:4px}.card span{color:var(--muted);font-size:14px}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}</style>
+</head>
+<body>
+<main>
+<nav><a class="brand" href="https://blixvip.github.io/">BLIX open source</a><a href="https://blixvip.github.io/solana-rpc-pool/">solana-rpc-pool</a><a href="https://github.com/blixvip/solana-rpc-pool">GitHub</a><a href="https://discord.gg/grokbot">Discord</a><a href="https://blixvip.com">blixvip.com</a></nav>
+<article>
+<h1>How to stop Solana RPC 429 errors (Too Many Requests)</h1>
+<p class="lead">A 429 from a Solana RPC means you sent more requests per second than your plan allows. It always arrives at the worst time, because your bot is busiest exactly when the market is. Here is what is going on and how to make it stop.</p>
+<h2>Where 429s come from</h2>
+<ul>
+<li><strong>The public endpoint</strong> (<code>api.mainnet-beta.solana.com</code>) is shared by everyone and limited hard. Some methods, such as <code>getTokenLargestAccounts</code> and <code>getProgramAccounts</code>, are refused almost every time.</li>
+<li><strong>Paid and free plans</strong> have a requests-per-second cap. A burst of parallel calls goes over it even if your average is low.</li>
+<li><strong>Per-method limits.</strong> Heavy methods often have a lower cap than light ones.</li>
+<li><strong>Disguised rate limits.</strong> Some endpoints answer HTTP 200 with a JSON-RPC error in the body: <code>{"code":429,"message":"Too many requests for a specific RPC call"}</code>. Code that only checks the HTTP status misses it.</li>
+</ul>
+<h2>What actually fixes it</h2>
+<ol>
+<li><strong>Space your requests.</strong> If the plan allows 10 a second, send one every 100 ms, not ten at once.</li>
+<li><strong>Use more than one endpoint.</strong> Two keys at 10 a second are 20 a second, and when one refuses, the other is still there.</li>
+<li><strong>Back off the endpoint, not the request.</strong> When an endpoint refuses, rest that endpoint (honouring <code>Retry-After</code> if it sends one) and send the call somewhere else straight away.</li>
+<li><strong>Batch.</strong> <code>getMultipleAccounts</code> reads 100 accounts in one request. A JSON-RPC batch sends several calls in one HTTP request.</li>
+<li><strong>Do not retry real errors.</strong> "Invalid param" will be invalid on every endpoint. Retrying it only burns quota.</li>
+</ol>
+<h2>Working code</h2>
+<p><a href="https://github.com/blixvip/solana-rpc-pool">solana-rpc-pool</a> does those five things, with no dependencies:</p>
+<pre><code>import { createPool } from "solana-rpc-pool";
+
+const rpc = createPool({
+  endpoints: [
+    { url: "https://rpc-one.example/?api-key=KEY_ONE", rps: 10 },
+    { url: "https://rpc-two.example/?api-key=KEY_TWO", rps: 10 },
+  ],
+});
+
+const slot = await rpc.call("getSlot");
+const [epoch, height] = await rpc.batch([["getEpochInfo"], ["getBlockHeight"]]);
+console.table(rpc.stats());   // calls, errors, rate-limit hits and latency per endpoint</code></pre>
+<p>Each endpoint gets its own rate. A 429, 403, 5xx or timeout rests that endpoint for 1 s, 2 s, 4 s, up to a minute, and the call moves to the next one. The public endpoint is used only as a last resort. Endpoints are named by host in errors and stats, so an API key never ends up in a log.</p>
+<h2>A note on keys</h2>
+<p>Using several keys is normal across providers or across projects you own. Check each provider's terms before stacking many free accounts with one of them.</p>
+<h2>When this is not enough</h2>
+<p>If you are polling the same data in a loop, a WebSocket subscription costs far less than repeated HTTP calls. See <a href="https://github.com/blixvip/solana-ws-keepalive">solana-ws-keepalive</a>.</p>
+</article>
+<div class="box"><h2>Want it done for you?</h2>
+<p>This is the small, open version. <a href="https://blixvip.com">Blix</a> is the AI-powered Solana memecoin terminal it comes from: every pump.fun launch live, AI coin ratings, narratives, wallet and X tracking, and one-click trading with 0% fees. There is a <a href="https://blixvip.com/api">public API</a> and an <a href="https://blixvip.com/mcp">MCP server</a> too.</p>
+<p><a class="btn main" href="https://blixvip.com">Start trading on Blix</a><a class="btn" href="https://discord.gg/grokbot">Join the Discord</a></p></div>
+<h2>Help build it</h2>
+<p>solana-rpc-pool is open source and takes pull requests. There are <a href="https://github.com/blixvip/solana-rpc-pool/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">good first issues</a> with step-by-step instructions, and setup is <code>git clone</code> and <code>npm test</code>.</p>
+<h2>More guides</h2>
+<div class="grid"><a class="card" href="https://blixvip.github.io/pump-curve/pump-fun-market-cap-without-api.html"><b>How to get a pump.fun token's market cap and bonding curve progress without an API</b><span>pump-curve</span></a><a class="card" href="https://blixvip.github.io/pump-stream/detect-new-pump-fun-tokens-in-real-time.html"><b>How to detect new pump.fun tokens in real time (and stream every trade)</b><span>pump-stream</span></a><a class="card" href="https://blixvip.github.io/sol-holders/solana-token-top-10-holders-percentage.html"><b>How to calculate a Solana token's top 10 holders percentage (and why explorers overstate it)</b><span>sol-holders</span></a><a class="card" href="https://blixvip.github.io/solana-swap-parser/parse-solana-swap-transaction-any-dex.html"><b>How to parse a Solana swap transaction for any DEX</b><span>solana-swap-parser</span></a><a class="card" href="https://blixvip.github.io/solana-ws-keepalive/solana-websocket-stops-receiving-messages.html"><b>Why your Solana WebSocket stops receiving messages, and how to keep it alive</b><span>solana-ws-keepalive</span></a></div>
+<footer>Written by the <a href="https://blixvip.com">Blix</a> team. Code is MIT licensed. <a href="https://github.com/blixvip">github.com/blixvip</a> · <a href="https://discord.gg/grokbot">discord.gg/grokbot</a> · <a href="https://blixvip.github.io/">All tools and guides</a></footer>
+</main>
+</body>
+</html>

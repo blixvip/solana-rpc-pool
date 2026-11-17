@@ -33,7 +33,7 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
 </head>
 <body>
 <main>
-<nav><a class="brand" href="https://blixvip.com">BLIX open source</a><a href="https://github.com/blixvip/solana-rpc-pool">GitHub</a><a href="https://github.com/blixvip/solana-rpc-pool/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">Good first issues</a><a href="https://discord.gg/grokbot">Discord</a><a href="https://blixvip.com">blixvip.com</a></nav>
+<nav><a class="brand" href="https://blixvip.github.io/">BLIX open source</a><a href="https://github.com/blixvip/solana-rpc-pool">GitHub</a><a href="https://github.com/blixvip/solana-rpc-pool/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">Good first issues</a><a href="https://discord.gg/grokbot">Discord</a><a href="https://blixvip.com">blixvip.com</a></nav>
 <h1>solana-rpc-pool</h1>
 <p class="tag">A Solana RPC load balancer for Node.js</p>
 <p class="lead">Spread JSON-RPC calls across several endpoints or API keys, stay under each one's rate limit, and fail over on 429s and timeouts. Zero dependencies.</p>
@@ -50,6 +50,8 @@ const rpc = createPool({ endpoints: [urlA, urlB] });
 const slot = await rpc.call("getSlot");</code></pre>
 <p>Full documentation, the API and the FAQ are in the <a href="https://github.com/blixvip/solana-rpc-pool#readme">README</a>. It is MIT licensed and has no dependencies.</p>
 <a class="hero" href="https://blixvip.com"><img src="https://raw.githubusercontent.com/blixvip/solana-rpc-pool/main/assets/blix-hero.jpg" alt="BLIX: AI-powered Solana memecoin terminal. Trade memes first." width="1600" height="900" loading="lazy"></a>
+<h2>Guide</h2>
+<p><a href="fix-solana-rpc-429-too-many-requests.html">How to stop Solana RPC 429 errors (Too Many Requests)</a></p>
 <h2>From the team behind Blix</h2>
 <p>solana-rpc-pool is a small, open piece of what runs behind <a href="https://blixvip.com">Blix</a>, the AI-powered Solana memecoin terminal with 0% fees: every pump.fun launch live, AI coin ratings, narratives, wallet and X tracking, and one-click trading. If you want the result rather than the plumbing, <a href="https://blixvip.com">use Blix</a>. There is also a <a href="https://blixvip.com/api">public API</a> and an <a href="https://blixvip.com/mcp">MCP server</a> for AI agents.</p>
 <h2>Contribute</h2>

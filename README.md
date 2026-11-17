@@ -137,6 +137,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Questions go in the [Discord](https://di
 
 - Website: **https://blixvip.com**
 - This project's page: https://blixvip.github.io/solana-rpc-pool/
+- Guide: [How to stop Solana RPC 429 errors (Too Many Requests)](https://blixvip.github.io/solana-rpc-pool/fix-solana-rpc-429-too-many-requests.html)
 - Public API: https://blixvip.com/api &nbsp;·&nbsp; MCP server for AI agents: https://blixvip.com/mcp
 - More open source from the same team: https://github.com/blixvip
 - Questions, ideas, or help with this library: **[discord.gg/grokbot](https://discord.gg/grokbot)**
