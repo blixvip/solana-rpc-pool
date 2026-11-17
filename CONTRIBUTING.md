@@ -22,6 +22,7 @@ Node 22 or newer is the easiest. That is the whole toolchain.
 ## What a pull request needs
 
 - **A test.** New behaviour gets a case in `test/pool.test.js`. Tests run offline: fake the network, as the existing ones do.
+- **Docs that match.** If you change the public API or what it returns, update `index.d.ts`, `docs/API.md`, the README and the `Unreleased` section of `CHANGELOG.md`.
 - **No new dependencies.** Zero dependencies is the point of this library. If you think one is unavoidable, open an issue first.
 - **No secrets.** Never put an RPC URL with a key in code, tests, or an issue. Errors and logs must not print one either.
 - **Small and plain.** One change per pull request. Comments say why, not what.
@@ -34,6 +35,6 @@ Node 22 or newer is the easiest. That is the whole toolchain.
 
 ## Bugs
 
-Open an issue with what you ran, what you expected and what happened. For anything that could expose a key or lose funds, do not open a public issue: message a maintainer in the Discord.
+Open an issue with what you ran, what you expected and what happened. For anything that could expose a key or lose funds, do not open a public issue: follow [SECURITY.md](SECURITY.md).
 
 By contributing you agree that your work is released under the MIT license of this repository.

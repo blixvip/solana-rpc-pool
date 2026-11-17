@@ -47,7 +47,7 @@ const [epoch, height] = await rpc.batch([["getEpochInfo"], ["getBlockHeight"]]);
 console.table(rpc.stats());
 ```
 
-Or from an environment variable, each URL optionally followed by `@requests-per-second`:
+Or from an environment variable, each URL optionally followed by `@requests-per-second` (`SOLANA_RPC_URL` is read when `SOLANA_RPC_URLS` is not set):
 
 ```bash
 export SOLANA_RPC_URLS="https://rpc-a.example/?key=1@25,https://rpc-b.example@10"
@@ -65,15 +65,30 @@ npx github:blixvip/solana-rpc-pool getSlot
 npx github:blixvip/solana-rpc-pool getBalance '["11111111111111111111111111111111"]'
 ```
 
+## Examples
+
+Runnable scripts in [`examples/`](examples). The live ones use `SOLANA_RPC_URLS` (or `SOLANA_RPC_URL`) when set, otherwise the public RPC.
+
+| Script | Needs | What it shows |
+|---|---|---|
+| [`failover.js`](examples/failover.js) | nothing | A fake provider answering 429: it is rested for its `Retry-After` and the calls go to the backup |
+| [`basic.js`](examples/basic.js) | public RPC | `getSlot`, `getBalance` and `getVersion` through `poolFromEnv()`, then `stats()` |
+| [`batch.js`](examples/batch.js) | public RPC | Several calls in one HTTP request with `batch()` |
+
+```bash
+node examples/failover.js
+node examples/basic.js
+```
+
 ## What it does
 
 | | |
 |---|---|
 | **Rate limits** | Each endpoint has its own `rps`. Calls are spaced so no endpoint is sent more than it allows, even when you fire a hundred at once. |
-| **Failover** | A 429, a 403, a 5xx, a timeout or a dropped connection rests that endpoint (1 s, 2 s, 4 s, up to a minute, or its `Retry-After`) and the call is tried on the next one. |
-| **JSON-RPC rate limits** | Some endpoints answer HTTP 200 with a "Too many requests" error in the body. That is treated as a refusal too. |
+| **Failover** | A 429, a 403, any other non-2xx answer, a body that is not JSON, a timeout or a dropped connection rests that endpoint (1 s, 2 s, 4 s, up to a minute, or its `Retry-After`) and the call is tried on the next one. |
+| **JSON-RPC rate limits** | Some endpoints answer HTTP 200 with a "Too many requests" error in the body. For a single call that is treated as a refusal too. |
 | **Real errors stay errors** | A node's own answer such as "Invalid param" is returned to you with its code. It is not retried somewhere else. |
-| **Fallback** | The public RPC is used only when every endpoint of yours is resting. Pass `fallback: false` to turn that off. |
+| **Fallback** | The public RPC is used only when none of your endpoints can take a call within about a second, because they are resting or their rate limit is already booked. Pass `fallback: false` to turn that off. |
 | **No leaked keys** | Errors and `stats()` name endpoints by host. A URL with an API key in it never reaches a log. |
 
 ## API
@@ -92,6 +107,18 @@ npx github:blixvip/solana-rpc-pool getBalance '["1111111111111111111111111111111
 - `call(method, params)` resolves with the `result`. It rejects with an `RpcError` (`.code` is the node's error code, `.attempts` lists what was tried).
 - `batch([[method, params], ...])` resolves with results in the same order. A call that failed is an `RpcError` in its place.
 - `stats()` returns one row per endpoint: calls, errors, rate-limit hits, average latency, and how long it is resting.
+- `poolFromEnv(value?, options?)` builds a pool from `url@rps,url@rps`; `maskUrl(url)` returns just the host; `RpcError` and `PUBLIC_RPC` are exported too.
+
+Every option, field, error message and the routing rules are in [docs/API.md](docs/API.md). TypeScript declarations ship in [`index.d.ts`](index.d.ts).
+
+## Limitations
+
+- `weight` does not split traffic in proportion in 1.0.0: an endpoint with a higher weight than the others gets nearly every call while it has room. Measured with two endpoints at `rps: 10` and 20 calls at once: weight 1 and 1 split 10/10 in about 0.9 s; weight 1 and 2 split 1/19 and took about 1.8 s. Leave `weight` unset until this is fixed.
+- A rate-limit error inside a `batch()` answer is returned in place; the batch is not retried on another endpoint.
+- Rate limits are counted per pool, in one process. Two processes sharing a key each think they have the whole `rps`.
+- Endpoints are named by host. If your provider puts the key in the host name itself, set `name` for that endpoint.
+- No per-method limits and no credit budgets: a heavy `getProgramAccounts` counts as one request like `getSlot`.
+- `poolFromEnv()` without a value reads `process.env`; in a browser pass the value yourself.
 
 ## What this is not
 
@@ -105,7 +132,7 @@ This is the simple version. It does not track monthly credit budgets, weigh meth
 
 **Does it work with `@solana/web3.js`?** It speaks plain JSON-RPC, so it sits beside it. Use this for raw reads (`getMultipleAccounts`, `getSignaturesForAddress`, `getTransaction`), which is where rate limits bite.
 
-**Does it work in the browser?** The code only needs `fetch` and `AbortSignal.timeout`, so yes, but do not ship API keys to a browser.
+**Does it work in the browser?** `createPool` only needs `fetch` and `AbortSignal.timeout`, so yes (`poolFromEnv()` with no argument needs `process.env`), but do not ship API keys to a browser.
 
 ## Contributing
 
@@ -123,7 +150,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Questions go in the [Discord](https://di
 
 <a href="https://github.com/blixvip/solana-rpc-pool/graphs/contributors"><img src="https://contrib.rocks/image?repo=blixvip/solana-rpc-pool" alt="Contributors to solana-rpc-pool"></a>
 
-## More from Blix
+## Related projects
 
 | | |
 |---|---|
@@ -132,6 +159,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Questions go in the [Discord](https://di
 | [sol-holders](https://github.com/blixvip/sol-holders) | Top holders of any Solana token, with pools and curves left out |
 | [solana-swap-parser](https://github.com/blixvip/solana-swap-parser) | What a Solana transaction traded: wallet, sold, bought, price, DEX |
 | [solana-ws-keepalive](https://github.com/blixvip/solana-ws-keepalive) | Solana WebSocket subscriptions that reconnect on their own |
+<!-- related:new -->
+
+## More from Blix
 
 **[Blix](https://blixvip.com)** is a Solana memecoin terminal with 0% fees on every trade: every pump.fun launch live, AI coin ratings, narratives, wallet and X tracking, and one-click trading.
 
