@@ -126,10 +126,15 @@ export function createPool({ endpoints = [], fallback = PUBLIC_RPC, timeoutMs = 
       const body = JSON.stringify(calls.map(([method, params = []]) => ({ jsonrpc: "2.0", id: ++id, method, params })));
       const { json, endpoint } = await request(body, true);
       if (!Array.isArray(json)) throw new RpcError(json?.error?.message || "the endpoint does not take batches", { code: json?.error?.code ?? null, endpoint });
-      const byId = new Map(json.map((r) => [r.id, r]));
+      // A node may answer a batch with nulls, holes, or junk entries; reading .id on those
+      // would leak a TypeError from inside the decoder, which the pool promises not to do.
+      const byId = new Map();
+      for (const r of json) {
+        if (r && typeof r === "object" && r.id !== undefined) byId.set(r.id, r);
+      }
       return calls.map((_, i) => {
         const r = byId.get(first + i);
-        if (!r) return new RpcError("no answer for this call", { endpoint });
+        if (!r || typeof r !== "object") return new RpcError("no answer for this call", { endpoint });
         return r.error ? new RpcError(r.error.message || "RPC error", { code: r.error.code ?? null, endpoint }) : r.result;
       });
     },

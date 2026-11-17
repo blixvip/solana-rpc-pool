@@ -76,3 +76,37 @@ test("poolFromEnv reads url@rps and maskUrl hides keys", () => {
   assert.deepEqual(pool.stats().map((s) => [s.name, s.rps]), [["a.test", 25], ["b.test", 10]]);
   assert.equal(maskUrl("https://rpc.test/v2/SECRET?api-key=abc"), "rpc.test");
 });
+
+test("random JSON-shaped answers never leak an internal TypeError", async () => {
+  // Deterministic LCG so a failure is reproducible; the seed is printed if one is found.
+  let seed = 0x1a2b3c4d >>> 0;
+  const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 0x100000000);
+  // A huge rps keeps nextFree spacing at ~0 ms so thousands of calls finish in well under a second.
+  const pool = createPool({ endpoints: [{ url: "https://a.test", rps: 1e9 }], fallback: false, retries: 0,
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const r = next();
+      let json;
+      if (r < 0.25) json = null;
+      else if (r < 0.5) json = Array.from({ length: 3 }, () => {
+        const k = next();
+        return k < 0.3 ? null : k < 0.5 ? 42 : { id: (body[0]?.id ?? body.id ?? 0) + Math.floor(next() * 3), result: next() };
+      });
+      else if (r < 0.75) json = { jsonrpc: "2.0", id: body.id, result: next() };
+      else json = String(next());
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => json };
+    } });
+  const iterations = 2000;
+  for (let i = 0; i < iterations; i++) {
+    try { await pool.call("getSlot"); }
+    catch (err) {
+      assert.notEqual(err?.name, "TypeError", `call() leaked a TypeError at i=${i} seed=${seed}: ${err?.message}`);
+      assert.ok(err instanceof Error && typeof err.message === "string", `call() threw a non-Error at i=${i} seed=${seed}`);
+    }
+    try { await pool.batch([["getSlot"], ["getEpochInfo"]]); }
+    catch (err) {
+      assert.notEqual(err?.name, "TypeError", `batch() leaked a TypeError at i=${i} seed=${seed}: ${err?.message}`);
+      assert.ok(err instanceof Error && typeof err.message === "string", `batch() threw a non-Error at i=${i} seed=${seed}`);
+    }
+  }
+});
